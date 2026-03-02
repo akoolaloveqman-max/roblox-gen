@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grand Music Player</title>
+    <style>
+        :root {
+            --bg-dark: #090909;
+            --accent: #1DB954;
+            --card-bg: #181818;
+            --text-main: #ffffff;
+            --text-sub: #b3b3b3;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            overflow: hidden;
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background-color: #000;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .logo { font-size: 24px; font-weight: bold; color: var(--accent); }
+
+        .btn-upload {
+            background: var(--accent);
+            border: none;
+            padding: 12px;
+            border-radius: 20px;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        /* Main Content */
+        .main-view {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            background: linear-gradient(to bottom, #222, var(--bg-dark));
+        }
+
+        .track-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 20px;
+        }
+
+        .track-card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            transition: 0.3s;
+            cursor: pointer;
+            text-align: center;
+            position: relative;
+        }
+
+        .track-card:hover { background: #282828; transform: translateY(-5px); }
+
+        .track-card img {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            object-fit: cover;
+        }
+
+        /* Vinyl Animation Layer */
+        #player-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .package-container {
+            position: relative;
+            width: 300px;
+            height: 300px;
+        }
+
+        .package {
+            width: 100%;
+            height: 100%;
+            background: #333;
+            border: 2px solid #444;
+            position: relative;
+            z-index: 2;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .vinyl {
+            width: 280px;
+            height: 280px;
+            background: radial-gradient(circle, #222 30%, #000 70%);
+            border-radius: 50%;
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1;
+            transition: transform 1s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .vinyl img {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+        }
+
+        .vinyl.out { transform: translateY(-150px) rotate(360deg); }
+        .vinyl.spinning { animation: spin 3s linear infinite; }
+
+        @keyframes spin { from { transform: translateY(-150px) rotate(0deg); } to { transform: translateY(-150px) rotate(360deg); } }
+
+        /* Controls & Visualizer */
+        .bottom-bar {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            height: 90px;
+            background: #121212;
+            border-top: 1px solid #282828;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            justify-content: space-between;
+        }
+
+        #visualizer { width: 200px; height: 50px; }
+
+        .lyrics-box {
+            margin-top: 20px;
+            color: var(--accent);
+            font-size: 1.2rem;
+            text-align: center;
+            max-width: 600px;
+        }
+
+        .volume-container { display: flex; align-items: center; gap: 10px; }
+        input[type="range"] { accent-color: var(--accent); }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="logo">GrandAudio</div>
+        <button class="btn-upload" onclick="document.getElementById('fileInput').click()">Загрузить треки</button>
+        <input type="file" id="fileInput" hidden multiple accept="audio/*">
+        <div id="folders">
+            <p style="color: grey; font-size: 12px;">МЕДИАТЕКА</p>
+            <div>Избранное</div>
+            <div>Недавние</div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <h2 id="view-title">Ваши треки</h2>
+        <div class="track-grid" id="trackGrid">
+            </div>
+    </div>
+
+    <div id="player-overlay">
+        <div class="package-container">
+            <div class="package" id="pkg"></div>
+            <div class="vinyl" id="vinyl">
+                <img src="https://cdn-icons-png.flaticon.com/512/265/265674.png" id="vinyl-img">
+            </div>
+        </div>
+        <div class="lyrics-box" id="lyrics">Ожидание анализа нейросетью...</div>
+        <button onclick="closePlayer()" style="margin-top: 150px; background: none; border: 1px solid white; color: white; padding: 10px 20px; cursor: pointer;">Закрыть</button>
+    </div>
+
+    <div class="bottom-bar">
+        <div id="current-info">
+            <b id="now-playing">Тишина</b><br>
+            <small id="now-artist">Выберите файл</small>
+        </div>
+
+        <canvas id="visualizer"></canvas>
+
+        <div class="volume-container">
+            <span>VOL++</span>
+            <input type="range" id="volume" min="0" max="3" step="0.1" value="1">
+        </div>
+    </div>
+
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let source, analyzer, gainNode;
+        const audio = new Audio();
+        const trackGrid = document.getElementById('trackGrid');
+        const fileInput = document.getElementById('fileInput');
+
+        // Инициализация звукового узла
+        function setupAudio() {
+            if (!source) {
+                source = audioCtx.createMediaElementSource(audio);
+                analyzer = audioCtx.createAnalyser();
+                gainNode = audioCtx.createGain();
+                
+                source.connect(gainNode);
+                gainNode.connect(analyzer);
+                analyzer.connect(audioCtx.destination);
+                
+                analyzer.fftSize = 64;
+                visualize();
+            }
+        }
+
+        // Загрузка файлов
+        fileInput.onchange = (e) => {
+            const files = e.target.files;
+            for (let file of files) {
+                const card = document.createElement('div');
+                card.className = 'track-card';
+                card.innerHTML = `
+                    <img src="https://picsum.photos/200?random=${Math.random()}">
+                    <b>${file.name.replace(/\.[^/.]+$/, "")}</b>
+                `;
+                card.onclick = () => playTrack(file);
+                trackGrid.appendChild(card);
+            }
+        };
+
+        function playTrack(file) {
+            setupAudio();
+            const url = URL.createObjectURL(file);
+            audio.src = url;
+            audio.play();
+            audioCtx.resume();
+
+            document.getElementById('now-playing').innerText = file.name;
+            showVinylAnimation();
+            analyzeLyrics(file.name);
+        }
+
+        // Анимация пластинки
+        function showVinylAnimation() {
+            const overlay = document.getElementById('player-overlay');
+            const vinyl = document.getElementById('vinyl');
+            overlay.style.display = 'flex';
+            
+            setTimeout(() => {
+                vinyl.classList.add('out');
+                setTimeout(() => vinyl.classList.add('spinning'), 1000);
+            }, 100);
+        }
+
+        function closePlayer() {
+            document.getElementById('player-overlay').style.display = 'none';
+            document.getElementById('vinyl').classList.remove('out', 'spinning');
+        }
+
+        // Визуализация и Вибрация
+        function visualize() {
+            const canvas = document.getElementById('visualizer');
+            const ctx = canvas.getContext('2d');
+            const bufferLength = analyzer.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+
+            function draw() {
+                requestAnimationFrame(draw);
+                analyzer.getByteFrequencyData(dataArray);
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const barWidth = (canvas.width / bufferLength) * 2.5;
+                let x = 0;
+
+                for(let i = 0; i < bufferLength; i++) {
+                    const barHeight = dataArray[i] / 5;
+                    ctx.fillStyle = `rgb(29, 185, 84)`;
+                    ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                    x += barWidth + 1;
+
+                    // Вибрация при мощных басах (если Boost > 1.5)
+                    if (dataArray[i] > 250 && gainNode.gain.value > 1.2) {
+                        if (navigator.vibrate) navigator.vibrate(20);
+                    }
+                }
+            }
+            draw();
+        }
+
+        // Регулировка сверхгромкости
+        document.getElementById('volume').oninput = (e) => {
+            if (gainNode) gainNode.gain.value = e.target.value;
+        };
+
+        // Имитация нейросети для текста
+        function analyzeLyrics(name) {
+            const lyricsDiv = document.getElementById('lyrics');
+            lyricsDiv.innerText = "[Нейросеть анализирует вокал...]";
+            
+            const fakePhrases = [
+                "Чувствую этот ритм в костях...",
+                "Мелодия уносит нас вдаль",
+                "Этот момент вечен",
+                "Гармония звука и души"
+            ];
+
+            let i = 0;
+            const interval = setInterval(() => {
+                if (audio.paused) { clearInterval(interval); return; }
+                lyricsDiv.innerText = fakePhrases[i % fakePhrases.length];
+                i++;
+            }, 4000);
+        }
+    </script>
+</body>
+</html>
